@@ -6,9 +6,11 @@ import '../services/mail_helper.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../services/notification_service.dart';
 import '../services/security_service.dart';
+import '../services/totp_helper.dart';
 import '../services/usuario_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/auth_widgets.dart';
+import 'google_authenticator_setup_view.dart';
 import 'home_view.dart';
 import 'notificaciones_view.dart';
 
@@ -23,6 +25,7 @@ class AjustesView extends StatefulWidget {
 class _AjustesViewState extends State<AjustesView> {
   final _settings = AppSettings.instance;
   bool _biometriaDisponible = false;
+  bool _totpSincronizado = false;
 
   @override
   void initState() {
@@ -31,6 +34,40 @@ class _AjustesViewState extends State<AjustesView> {
     AuthService.instance.biometriaDisponible().then((v) {
       if (mounted) setState(() => _biometriaDisponible = v);
     });
+    _cargarEstadoTotp();
+  }
+
+  Future<void> _cargarEstadoTotp() async {
+    final u = Sesion.instance.usuario;
+    if (u == null) return;
+    final sync = await TotpHelper.estaSincronizado(u.email);
+    if (mounted) setState(() => _totpSincronizado = sync);
+  }
+
+  Future<void> _abrirConfiguracionGoogleAuth({bool retornarAlSincronizar = false}) async {
+    final u = Sesion.instance.usuario;
+    if (u == null) return;
+    await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => GoogleAuthenticatorSetupView(
+          usuario: u,
+          retornarAlSincronizar: retornarAlSincronizar,
+        ),
+      ),
+    );
+    await _cargarEstadoTotp();
+  }
+
+  String get _nombreCanal2fa {
+    switch (_settings.canal2fa) {
+      case 'sms':
+        return 'SMS';
+      case 'totp':
+        return 'Google Authenticator';
+      default:
+        return 'correo';
+    }
   }
 
   @override
@@ -161,7 +198,7 @@ class _AjustesViewState extends State<AjustesView> {
                       style: const TextStyle(fontSize: 12),
                     ),
                     value: _settings.modoOscuro,
-                    activeColor: AppTheme.darkPink,
+                    activeThumbColor: AppTheme.darkPink,
                     onChanged: (v) => _settings.setModoOscuro(v),
                   ),
                 ],
@@ -228,7 +265,7 @@ class _AjustesViewState extends State<AjustesView> {
                 ListTile(
                   leading: const Icon(Icons.verified_user_outlined),
                   title: const Text('Verificación en 2 pasos'),
-                  subtitle: Text('Siempre activa · Código por ${_settings.canal2fa == 'sms' ? 'SMS' : 'correo'}'),
+                  subtitle: Text('Siempre activa · Código por $_nombreCanal2fa'),
                   trailing: DropdownButton<String>(
                     value: _settings.canal2fa,
                     underline: const SizedBox.shrink(),
@@ -237,10 +274,56 @@ class _AjustesViewState extends State<AjustesView> {
                       DropdownMenuItem(value: 'sms', enabled: u.tieneTelefono, child: const Text('SMS')),
                       const DropdownMenuItem(value: 'totp', child: Text('Google Authenticator')),
                     ],
-                    onChanged: (v) {
-                      if (v != null) _settings.setCanal2fa(v);
+                    onChanged: (v) async {
+                      if (v == null) return;
+                      if (v == 'totp' && !_totpSincronizado) {
+                        await _abrirConfiguracionGoogleAuth(retornarAlSincronizar: true);
+                        return;
+                      }
+                      await _settings.setCanal2fa(v);
                     },
                   ),
+                ),
+                ListTile(
+                  leading: Icon(Icons.qr_code_2_rounded, color: AppTheme.darkPink),
+                  title: const Text('Google Authenticator (QR)'),
+                  subtitle: Text(
+                    _totpSincronizado
+                        ? 'Sincronizado · Ver QR, probar código o cambiar llave'
+                        : 'Genera tu código QR y sincronízalo con la app de Google',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: _totpSincronizado ? Colors.green[700] : Colors.orange[800],
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: _totpSincronizado
+                              ? const Color(0xFFE8F5E9)
+                              : const Color(0xFFFFF8E1),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          _totpSincronizado ? 'Activo' : 'Configurar',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: _totpSincronizado
+                                ? const Color(0xFF2E7D32)
+                                : const Color(0xFFE65100),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      const Icon(Icons.chevron_right_rounded),
+                    ],
+                  ),
+                  onTap: () => _abrirConfiguracionGoogleAuth(),
                 ),
                 ListTile(
                   leading: const Icon(Icons.password_rounded),

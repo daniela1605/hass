@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../config/app_config.dart';
 import '../models/usuario.dart';
 import '../services/app_settings.dart';
 import '../services/auth_service.dart';
@@ -10,7 +13,7 @@ import '../theme/app_theme.dart';
 import '../widgets/auth_widgets.dart';
 
 /// Paso 2 del inicio de sesión: código de verificación (2FA).
-/// Soporta Correo, SMS y Google Authenticator (TOTP).
+/// Soporta Correo, SMS y Google Authenticator (TOTP con código QR).
 /// Devuelve `true` con Navigator.pop si el código es correcto.
 class OtpView extends StatefulWidget {
   final Usuario usuario;
@@ -31,12 +34,15 @@ class _OtpViewState extends State<OtpView> {
   int _segReenvio = 0;
   Duration _restante = Duration.zero;
 
-  late final String _totpSecret;
+  String _totpSecret = '';
+  bool _totpSincronizado = false;
+  bool _mostrarQrEnLinea = false;
 
   @override
   void initState() {
     super.initState();
     _totpSecret = TotpHelper.secretForUser(widget.usuario.email);
+    _cargarTotp();
 
     final prefCanal = AppSettings.instance.canal2fa;
     if (prefCanal == 'totp') {
@@ -53,6 +59,17 @@ class _OtpViewState extends State<OtpView> {
     _timer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
   }
 
+  Future<void> _cargarTotp() async {
+    final secret = await TotpHelper.obtenerSecreto(widget.usuario.email);
+    final sync = await TotpHelper.estaSincronizado(widget.usuario.email);
+    if (!mounted) return;
+    setState(() {
+      _totpSecret = secret;
+      _totpSincronizado = sync;
+      _mostrarQrEnLinea = !sync;
+    });
+  }
+
   @override
   void dispose() {
     _timer?.cancel();
@@ -60,10 +77,17 @@ class _OtpViewState extends State<OtpView> {
     super.dispose();
   }
 
+  String get _otpAuthUri => TotpHelper.getOtpAuthUri(
+        widget.usuario.email,
+        _totpSecret,
+        issuer: AppConfig.appName,
+      );
+
   void _tick() {
     if (!mounted) return;
     setState(() {
-      _segReenvio = OtpService.instance.segundosParaReenviar('login', '${widget.usuario.id}');
+      _segReenvio =
+          OtpService.instance.segundosParaReenviar('login', '${widget.usuario.id}');
       if (_envio != null) {
         final r = _envio!.vence.difference(DateTime.now());
         _restante = r.isNegative ? Duration.zero : r;
@@ -91,6 +115,30 @@ class _OtpViewState extends State<OtpView> {
     _tick();
   }
 
+  Future<void> _abrirEnGoogleAuthenticator() async {
+    final uri = Uri.parse(_otpAuthUri);
+    try {
+      final lanzado = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (!lanzado && mounted) {
+        mostrarMensaje(
+          context,
+          'No se encontró Google Authenticator instalado. Escanea el QR o copia la clave manual.',
+          error: true,
+        );
+      }
+    } catch (_) {
+      if (!mounted) return;
+      mostrarMensaje(
+        context,
+        'Escanea el código QR desde Google Authenticator o ingresa la clave manualmente.',
+        error: true,
+      );
+    }
+  }
+
   Future<void> _verificar() async {
     final codigo = _codigoCtrl.text.trim();
     if (codigo.length != 6) {
@@ -103,17 +151,20 @@ class _OtpViewState extends State<OtpView> {
     });
 
     if (_canal == 'totp') {
-      await Future.delayed(const Duration(milliseconds: 300));
+      await Future.delayed(const Duration(milliseconds: 250));
       final esValido = TotpHelper.verifyCode(_totpSecret, codigo);
       if (!mounted) return;
       if (esValido) {
+        await TotpHelper.marcarSincronizado(widget.usuario.email, true);
+        if (!mounted) return;
         Sesion.instance.metodo = 'totp';
         Navigator.pop(context, true);
         return;
       }
       setState(() {
         _verificando = false;
-        _error = 'Código de Authenticator incorrecto o expirado. Asegúrate de que tu reloj esté en hora.';
+        _error =
+            'Código de Google Authenticator incorrecto o expirado. Verifica el código actual y que la hora de tu dispositivo sea automática.';
         _codigoCtrl.clear();
       });
       return;
@@ -137,79 +188,121 @@ class _OtpViewState extends State<OtpView> {
     }
   }
 
-  void _mostrarClaveTotpModal() {
+  void _mostrarQrTotpModal() {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
         title: Row(
           children: [
             Icon(Icons.qr_code_2_rounded, color: AppTheme.darkPink, size: 28),
             const SizedBox(width: 8),
-            const Flexible(child: Text('Configurar Google Authenticator', style: TextStyle(fontSize: 18))),
+            const Expanded(
+              child: Text(
+                'Vincular Google Authenticator',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+              ),
+            ),
           ],
         ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              '1. Abre la app Google Authenticator en tu teléfono.\n'
-              '2. Toca el botón "+" y selecciona "Introducir clave de configuración".\n'
-              '3. En "Nombre de la cuenta", escribe: Mi Tiendita.\n'
-              '4. En "Tu clave", ingresa la siguiente clave secreta:',
-              style: TextStyle(fontSize: 13, height: 1.4),
-            ),
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: AppTheme.softPinkBg,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppTheme.cardBorderPink),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                '1. Abre Google Authenticator en tu teléfono.\n'
+                '2. Toca el botón "+" → "Escanear un código QR".\n'
+                '3. Apunta la cámara a este código QR:',
+                style: TextStyle(fontSize: 12.5, height: 1.4),
               ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: SelectableText(
-                      _totpSecret,
-                      style: const TextStyle(
-                        fontFamily: 'monospace',
-                        fontWeight: FontWeight.bold,
-                        fontSize: 18,
-                        letterSpacing: 2,
-                        color: AppTheme.textDark,
+              const SizedBox(height: 14),
+              Center(
+                child: Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: AppTheme.cardBorderPink, width: 1.8),
+                  ),
+                  child: QrImageView(
+                    data: _otpAuthUri,
+                    version: QrVersions.auto,
+                    size: 190,
+                    gapless: false,
+                    errorCorrectionLevel: QrErrorCorrectLevel.M,
+                    backgroundColor: Colors.white,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              ElevatedButton.icon(
+                icon: const Icon(Icons.open_in_new_rounded, size: 17),
+                label: const Text(
+                  'Abrir en Google Authenticator',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                onPressed: _abrirEnGoogleAuthenticator,
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'O introduce esta clave manualmente:',
+                style: TextStyle(fontSize: 12, color: Colors.grey),
+              ),
+              const SizedBox(height: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: AppTheme.softPinkBg,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppTheme.cardBorderPink),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: SelectableText(
+                        TotpHelper.formatearSecreto(_totpSecret),
+                        style: TextStyle(
+                          fontFamily: 'monospace',
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                          letterSpacing: 1.3,
+                          color: AppTheme.esOscuro ? Colors.white : AppTheme.textDark,
+                        ),
                       ),
                     ),
-                  ),
-                  IconButton(
-                    icon: Icon(Icons.copy_rounded, color: AppTheme.darkPink),
-                    tooltip: 'Copiar clave',
-                    onPressed: () {
-                      Clipboard.setData(ClipboardData(text: _totpSecret));
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('📋 Clave secreta copiada al portapapeles.'),
-                          behavior: SnackBarBehavior.floating,
-                          duration: Duration(seconds: 2),
-                        ),
-                      );
-                    },
-                  ),
-                ],
+                    IconButton(
+                      icon: Icon(Icons.copy_rounded, color: AppTheme.darkPink),
+                      tooltip: 'Copiar clave',
+                      onPressed: () {
+                        Clipboard.setData(ClipboardData(text: _totpSecret));
+                        ScaffoldMessenger.of(context)
+                          ..clearSnackBars()
+                          ..showSnackBar(
+                            const SnackBar(
+                              content: Text('📋 Clave secreta copiada al portapapeles.'),
+                              behavior: SnackBarBehavior.floating,
+                              duration: Duration(seconds: 2),
+                            ),
+                          );
+                      },
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 10),
-            const Text(
-              'Tipo de clave: Basada en la hora (30 segundos).',
-              style: TextStyle(fontSize: 12, color: Colors.grey),
-            ),
-          ],
+              const SizedBox(height: 8),
+              Text(
+                'Cuenta: ${widget.usuario.email} · Basada en tiempo (30 s)',
+                style: const TextStyle(fontSize: 11.5, color: Colors.grey),
+              ),
+            ],
+          ),
         ),
         actions: [
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Entendido'),
+            child: const Text('Listo, ingresar código'),
           ),
         ],
       ),
@@ -223,8 +316,9 @@ class _OtpViewState extends State<OtpView> {
   Widget build(BuildContext context) {
     final u = widget.usuario;
     final envio = _envio;
-    final liveTotp = TotpHelper.generateCode(_totpSecret);
     final secRestantesTotp = TotpHelper.secondsRemaining();
+    final oscuro = AppTheme.esOscuro;
+    final textoPrincipal = oscuro ? Colors.white : AppTheme.textDark;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Verificación en 2 pasos')),
@@ -234,15 +328,16 @@ class _OtpViewState extends State<OtpView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              EncabezadoAuth(
+              const EncabezadoAuth(
                 icono: Icons.verified_user_rounded,
                 titulo: 'Confirma que eres tú',
-                subtitulo: 'Tu contraseña es correcta. Elige cómo deseas recibir o ingresar tu código de 6 dígitos.',
+                subtitulo:
+                    'Tu contraseña es correcta. Elige cómo deseas recibir o ingresar tu código de 6 dígitos.',
               ),
               const SizedBox(height: 20),
-              const Text(
+              Text(
                 'Método de verificación:',
-                style: TextStyle(fontWeight: FontWeight.w600, color: AppTheme.textDark),
+                style: TextStyle(fontWeight: FontWeight.w600, color: textoPrincipal),
               ),
               const SizedBox(height: 8),
 
@@ -258,11 +353,14 @@ class _OtpViewState extends State<OtpView> {
                     value: 'sms',
                     enabled: u.tieneTelefono,
                     icon: const Icon(Icons.sms_outlined, size: 18),
-                    label: Text(u.tieneTelefono ? u.telefonoOculto : 'SMS', overflow: TextOverflow.ellipsis),
+                    label: Text(
+                      u.tieneTelefono ? u.telefonoOculto : 'SMS',
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                   const ButtonSegment(
                     value: 'totp',
-                    icon: Icon(Icons.phonelink_lock_rounded, size: 18),
+                    icon: Icon(Icons.qr_code_2_rounded, size: 18),
                     label: Text('Authenticator', overflow: TextOverflow.ellipsis),
                   ),
                 ],
@@ -270,7 +368,11 @@ class _OtpViewState extends State<OtpView> {
                 onSelectionChanged: (s) {
                   final nuevoCanal = s.first;
                   if (nuevoCanal != 'totp' && _segReenvio > 0 && nuevoCanal != _canal) {
-                    mostrarMensaje(context, 'Espera $_segReenvio s para pedir otro código.', error: true);
+                    mostrarMensaje(
+                      context,
+                      'Espera $_segReenvio s para pedir otro código.',
+                      error: true,
+                    );
                     return;
                   }
                   setState(() {
@@ -290,10 +392,11 @@ class _OtpViewState extends State<OtpView> {
               if (_canal == 'totp') ...[
                 Card(
                   elevation: 2,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
                   child: Padding(
                     padding: const EdgeInsets.all(16),
                     child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Row(
                           children: [
@@ -303,86 +406,149 @@ class _OtpViewState extends State<OtpView> {
                               child: Icon(Icons.security_rounded, color: AppTheme.darkPink),
                             ),
                             const SizedBox(width: 12),
-                            const Expanded(
+                            Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
                                     'Google Authenticator',
-                                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppTheme.textDark),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 15.5,
+                                      color: textoPrincipal,
+                                    ),
                                   ),
                                   Text(
-                                    'Código de 6 dígitos basado en tiempo',
-                                    style: TextStyle(fontSize: 12, color: Colors.grey),
+                                    _totpSincronizado
+                                        ? 'Sincronizado · Ingresa el código de tu app'
+                                        : 'Escanea el QR para sincronizar con tu app de Google',
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 12, color: Colors.grey),
                                   ),
                                 ],
                               ),
                             ),
                             IconButton(
-                              icon: Icon(Icons.info_outline_rounded, color: AppTheme.darkPink),
-                              tooltip: 'Ver clave para escanear',
-                              onPressed: _mostrarClaveTotpModal,
-                            ),
-                          ],
-                        ),
-                        const Divider(height: 24),
-                        const Text(
-                          'Código actual generado en vivo:',
-                          style: TextStyle(fontSize: 13, color: AppTheme.textDark),
-                        ),
-                        const SizedBox(height: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-                          decoration: BoxDecoration(
-                            color: AppTheme.softPinkBg,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: AppTheme.cardBorderPink),
-                          ),
-                          child: Text(
-                            '${liveTotp.substring(0, 3)} ${liveTotp.substring(3)}',
-                            style: TextStyle(
-                              fontSize: 32,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: 6,
-                              color: AppTheme.darkPink,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.timer_outlined, size: 16, color: secRestantesTotp < 7 ? Colors.red : Colors.grey[700]),
-                            const SizedBox(width: 4),
-                            Text(
-                              'Cambia en $secRestantesTotp segundos',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: secRestantesTotp < 7 ? Colors.red : Colors.grey[700],
-                              ),
+                              icon: Icon(Icons.qr_code_scanner_rounded, color: AppTheme.darkPink),
+                              tooltip: 'Ver código QR ampliado',
+                              onPressed: _mostrarQrTotpModal,
                             ),
                           ],
                         ),
                         const SizedBox(height: 12),
+
+                        // Temporizador de ciclo de 30 segundos
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.timer_outlined,
+                              size: 16,
+                              color: secRestantesTotp <= 6 ? Colors.red : AppTheme.darkPink,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                'El código en Google Authenticator cambia en $secRestantesTotp s',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: secRestantesTotp <= 6 ? Colors.red : Colors.grey[600],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: LinearProgressIndicator(
+                            value: secRestantesTotp / 30.0,
+                            minHeight: 5,
+                            backgroundColor: AppTheme.cardBorderPink,
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              secRestantesTotp <= 6 ? Colors.red : AppTheme.darkPink,
+                            ),
+                          ),
+                        ),
+
+                        // Código QR escaneable en línea (visible si aún no se sincroniza o si el usuario lo expande)
+                        if (_mostrarQrEnLinea) ...[
+                          const Divider(height: 24),
+                          Center(
+                            child: Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(
+                                  color: AppTheme.cardBorderPink,
+                                  width: 1.6,
+                                ),
+                              ),
+                              child: QrImageView(
+                                data: _otpAuthUri,
+                                version: QrVersions.auto,
+                                size: 176,
+                                gapless: false,
+                                errorCorrectionLevel: QrErrorCorrectLevel.M,
+                                backgroundColor: Colors.white,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            'Escanea este QR en Google Authenticator o presiona el botón para abrir tu app.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                          ),
+                          const SizedBox(height: 10),
+                          ElevatedButton.icon(
+                            icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                            label: const Text(
+                              'Sincronizar con Google Authenticator',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            onPressed: _abrirEnGoogleAuthenticator,
+                          ),
+                        ],
+
+                        const SizedBox(height: 10),
                         Row(
                           children: [
                             Expanded(
                               child: OutlinedButton.icon(
-                                icon: const Icon(Icons.key_rounded, size: 18),
-                                label: const Text('Ver mi llave'),
-                                onPressed: _mostrarClaveTotpModal,
+                                icon: Icon(
+                                  _mostrarQrEnLinea
+                                      ? Icons.visibility_off_outlined
+                                      : Icons.qr_code_2_rounded,
+                                  size: 18,
+                                ),
+                                label: Text(
+                                  _mostrarQrEnLinea ? 'Ocultar QR' : 'Mostrar QR',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                onPressed: () => setState(
+                                  () => _mostrarQrEnLinea = !_mostrarQrEnLinea,
+                                ),
                               ),
                             ),
                             const SizedBox(width: 10),
                             Expanded(
-                              child: ElevatedButton.icon(
-                                icon: const Icon(Icons.bolt_rounded, size: 18),
-                                label: const Text('Usar este código'),
-                                onPressed: () {
-                                  setState(() => _codigoCtrl.text = liveTotp);
-                                  _verificar();
-                                },
+                              child: OutlinedButton.icon(
+                                icon: const Icon(Icons.key_rounded, size: 18),
+                                label: const Text(
+                                  'Clave manual',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                onPressed: _mostrarQrTotpModal,
                               ),
                             ),
                           ],
@@ -405,7 +571,9 @@ class _OtpViewState extends State<OtpView> {
                     child: Row(
                       children: [
                         Icon(
-                          envio.canal == CanalOtp.sms ? Icons.sms_rounded : Icons.mark_email_read_rounded,
+                          envio.canal == CanalOtp.sms
+                              ? Icons.sms_rounded
+                              : Icons.mark_email_read_rounded,
                           color: AppTheme.darkPink,
                         ),
                         const SizedBox(width: 10),
@@ -414,14 +582,16 @@ class _OtpViewState extends State<OtpView> {
                             envio.enviado
                                 ? 'Código enviado a ${envio.destinoOculto}'
                                 : 'Código generado para ${envio.destinoOculto}',
-                            style: const TextStyle(color: AppTheme.textDark),
+                            style: TextStyle(color: textoPrincipal),
                           ),
                         ),
                         Text(
                           _restante == Duration.zero ? 'Vencido' : _tiempo,
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
-                            color: _restante.inSeconds < 30 ? Colors.red : AppTheme.darkPink,
+                            color: _restante.inSeconds < 30
+                                ? Colors.red
+                                : AppTheme.darkPink,
                           ),
                         ),
                       ],
@@ -442,7 +612,11 @@ class _OtpViewState extends State<OtpView> {
               CodigoField(controller: _codigoCtrl, onCompleto: (_) => _verificar()),
               if (_error != null) ...[
                 const SizedBox(height: 8),
-                Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.red)),
+                Text(
+                  _error!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.red),
+                ),
               ],
               const SizedBox(height: 16),
               ElevatedButton.icon(
@@ -455,12 +629,19 @@ class _OtpViewState extends State<OtpView> {
                 TextButton.icon(
                   onPressed: _segReenvio > 0 || _enviando ? null : _enviar,
                   icon: const Icon(Icons.refresh_rounded),
-                  label: Text(_segReenvio > 0 ? 'Reenviar código en $_segReenvio s' : 'Reenviar código'),
+                  label: Text(
+                    _segReenvio > 0
+                        ? 'Reenviar código en $_segReenvio s'
+                        : 'Reenviar código',
+                  ),
                 ),
               ],
               TextButton(
                 onPressed: () => Navigator.pop(context, false),
-                child: const Text('Cancelar', style: TextStyle(color: AppTheme.textMuted)),
+                child: const Text(
+                  'Cancelar',
+                  style: TextStyle(color: AppTheme.textMuted),
+                ),
               ),
             ],
           ),

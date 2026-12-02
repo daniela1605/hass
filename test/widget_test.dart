@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_app/controllers/saldo_proveedor_controller.dart';
 import 'package:flutter_app/models/gestopago_models.dart';
 import 'package:flutter_app/services/security_service.dart';
+import 'package:flutter_app/services/totp_helper.dart';
 import 'package:flutter_app/services/xml_parser_service.dart';
 
 void main() {
@@ -60,6 +61,53 @@ void main() {
       await ctrl.simularSaldoCero();
       expect(ctrl.saldo, 0.00);
       expect(ctrl.cuentaConFondosSuficientes(50.0), isFalse);
+    });
+  });
+
+  group('Google Authenticator (TOTP RFC 6238 + QR)', () {
+    test('genera códigos exactos según vectores RFC 6238 SHA-1', () {
+      // Secreto estándar RFC 6238 ("12345678901234567890" en Base32)
+      const rfcSecret = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+      final t1 = DateTime.fromMillisecondsSinceEpoch(59 * 1000, isUtc: true);
+      final t2 = DateTime.fromMillisecondsSinceEpoch(1111111109 * 1000, isUtc: true);
+
+      expect(TotpHelper.generateCode(rfcSecret, time: t1), '287082');
+      expect(TotpHelper.generateCode(rfcSecret, time: t2), '081804');
+      expect(TotpHelper.verifyCode(rfcSecret, '287082', time: t1), isTrue);
+      expect(TotpHelper.verifyCode(rfcSecret, '000000', time: t1), isFalse);
+    });
+
+    test('construye URI otpauth:// válida para QR de Google Authenticator', () {
+      final secret = TotpHelper.generarSecretoAleatorio();
+      expect(secret.length, 32);
+      expect(RegExp(r'^[A-Z2-7]{32}$').hasMatch(secret), isTrue);
+
+      final uri = TotpHelper.getOtpAuthUri(
+        'usuario@gmail.com',
+        secret,
+        issuer: 'Mi Tiendita',
+      );
+      expect(uri.startsWith('otpauth://totp/Mi%20Tiendita:usuario%40gmail.com?'), isTrue);
+      expect(uri.contains('secret=$secret'), isTrue);
+      expect(uri.contains('issuer=Mi%20Tiendita'), isTrue);
+      expect(uri.contains('algorithm=SHA1&digits=6&period=30'), isTrue);
+    });
+
+    test('persiste secreto, regenera y controla estado de sincronización', () async {
+      SharedPreferences.setMockInitialValues({});
+      const email = 'prueba.auth@gmail.com';
+
+      expect(await TotpHelper.estaSincronizado(email), isFalse);
+      final inicial = await TotpHelper.obtenerSecreto(email);
+      expect(inicial.isNotEmpty, isTrue);
+
+      await TotpHelper.marcarSincronizado(email, true);
+      expect(await TotpHelper.estaSincronizado(email), isTrue);
+
+      final nuevo = await TotpHelper.regenerarSecreto(email);
+      expect(nuevo, isNot(inicial));
+      expect(await TotpHelper.obtenerSecreto(email), nuevo);
+      expect(await TotpHelper.estaSincronizado(email), isFalse);
     });
   });
 }

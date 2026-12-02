@@ -68,7 +68,8 @@ class _LoginViewState extends State<LoginView> {
       }
       if (!mounted) return;
 
-      // Paso 2: código OTP por correo o SMS
+      // Paso 2: código OTP por correo, SMS o Google Authenticator (TOTP)
+      Sesion.instance.metodo = 'password';
       final verificado = await Navigator.push<bool>(
         context,
         MaterialPageRoute(builder: (_) => OtpView(usuario: r.usuario!)),
@@ -77,7 +78,9 @@ class _LoginViewState extends State<LoginView> {
         setState(() => _errorMsg = 'No se completó la verificación en 2 pasos.');
         return;
       }
-      await _entrar(r.usuario!, 'password');
+      final metodoUsado =
+          Sesion.instance.metodo == 'totp' ? 'totp' : 'password';
+      await _entrar(r.usuario!, metodoUsado);
     } catch (e) {
       setState(() => _errorMsg = 'Error: $e');
     } finally {
