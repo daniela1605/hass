@@ -478,13 +478,14 @@ class _UsuarioFormViewState extends State<UsuarioFormView> {
                   const SizedBox(height: 8),
                   TextFormField(
                     controller: _nombresCtrl,
+                    maxLength: UsuarioService.maxNombreUsuario,
                     textCapitalization: TextCapitalization.words,
                     textInputAction: TextInputAction.next,
                     decoration: InputDecoration(
                       hintText: 'Ej. Juan Carlos',
                       prefixIcon: Icon(Icons.person_outline_rounded, color: AppTheme.primaryPink),
                     ),
-                    validator: (v) => UsuarioService.validarParteNombre(v, 'El nombre'),
+                    validator: UsuarioService.validarNombres,
                   ),
                   const SizedBox(height: 16),
                   Row(
@@ -501,10 +502,11 @@ class _UsuarioFormViewState extends State<UsuarioFormView> {
                             const SizedBox(height: 8),
                             TextFormField(
                               controller: _paternoCtrl,
+                              maxLength: UsuarioService.maxApellidoUsuario,
                               textCapitalization: TextCapitalization.words,
                               textInputAction: TextInputAction.next,
                               decoration: const InputDecoration(hintText: 'Ej. Pérez'),
-                              validator: (v) => UsuarioService.validarParteNombre(v, 'El apellido paterno'),
+                              validator: UsuarioService.validarApellidoPaterno,
                             ),
                           ],
                         ),
@@ -521,11 +523,11 @@ class _UsuarioFormViewState extends State<UsuarioFormView> {
                             const SizedBox(height: 8),
                             TextFormField(
                               controller: _maternoCtrl,
+                              maxLength: UsuarioService.maxApellidoUsuario,
                               textCapitalization: TextCapitalization.words,
                               textInputAction: TextInputAction.next,
                               decoration: const InputDecoration(hintText: 'Opcional'),
-                              validator: (v) =>
-                                  UsuarioService.validarParteNombre(v, 'El apellido materno', obligatorio: false),
+                              validator: UsuarioService.validarApellidoMaterno,
                             ),
                           ],
                         ),
@@ -547,6 +549,7 @@ class _UsuarioFormViewState extends State<UsuarioFormView> {
                   const SizedBox(height: 8),
                   TextFormField(
                     controller: _emailCtrl,
+                    maxLength: UsuarioService.maxEmailUsuario,
                     keyboardType: TextInputType.emailAddress,
                     onChanged: (_) => _sugerirUsername(),
                     decoration: InputDecoration(
@@ -584,15 +587,7 @@ class _UsuarioFormViewState extends State<UsuarioFormView> {
                         ),
                       ),
                     ),
-                    validator: (val) {
-                      if (val == null || val.trim().isEmpty) {
-                        return 'El correo electrónico es obligatorio.';
-                      }
-                      if (!UsuarioService.regexEmail.hasMatch(val.trim())) {
-                        return 'Ingresa un correo electrónico con formato válido.';
-                      }
-                      return null;
-                    },
+                    validator: UsuarioService.validarEmail,
                   ),
                   const SizedBox(height: 6),
                   Row(

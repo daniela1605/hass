@@ -632,18 +632,21 @@ class _AjustesViewState extends State<AjustesView> {
           children: [
             TextField(
               controller: nombresCtrl,
+              maxLength: UsuarioService.maxNombreUsuario,
               textCapitalization: TextCapitalization.words,
               decoration: const InputDecoration(labelText: 'Nombre(s)', prefixIcon: Icon(Icons.person_outline)),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: paternoCtrl,
+              maxLength: UsuarioService.maxApellidoUsuario,
               textCapitalization: TextCapitalization.words,
               decoration: const InputDecoration(labelText: 'Apellido paterno', prefixIcon: Icon(Icons.badge_outlined)),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: maternoCtrl,
+              maxLength: UsuarioService.maxApellidoUsuario,
               textCapitalization: TextCapitalization.words,
               decoration: const InputDecoration(
                   labelText: 'Apellido materno (opcional)', prefixIcon: Icon(Icons.badge_outlined)),
@@ -668,9 +671,9 @@ class _AjustesViewState extends State<AjustesView> {
     );
     if (guardar != true) return;
     final tel = telCtrl.text.trim();
-    final errorNombre = UsuarioService.validarParteNombre(nombresCtrl.text, 'El nombre') ??
-        UsuarioService.validarParteNombre(paternoCtrl.text, 'El apellido paterno') ??
-        UsuarioService.validarParteNombre(maternoCtrl.text, 'El apellido materno', obligatorio: false);
+    final errorNombre = UsuarioService.validarNombres(nombresCtrl.text) ??
+        UsuarioService.validarApellidoPaterno(paternoCtrl.text) ??
+        UsuarioService.validarApellidoMaterno(maternoCtrl.text);
     if (errorNombre != null) {
       if (mounted) mostrarMensaje(context, errorNombre, error: true);
       return;

@@ -993,6 +993,34 @@ class _ProductosViewState extends State<ProductosView> {
   }
 }
 
+const int _minNombreProducto = 3;
+const int _maxNombreProducto = 60;
+const int _maxDescProducto = 100;
+
+/// Valida los campos al agregar o editar un producto. Devuelve error o `null`.
+String? _validarCamposProducto({
+  required String nombre,
+  required double precio,
+  required int? stock,
+  required String descripcion,
+}) {
+  if (nombre.isEmpty) return 'El nombre del producto no puede estar vacío.';
+  if (nombre.length < _minNombreProducto) {
+    return 'El nombre del producto debe tener al menos $_minNombreProducto caracteres.';
+  }
+  if (nombre.length > _maxNombreProducto) {
+    return 'El nombre del producto no puede tener más de $_maxNombreProducto caracteres.';
+  }
+  if (precio <= 0) return 'El costo/precio debe ser mayor a 0 MXN.';
+  if (stock == null || stock < 0) {
+    return 'El stock no puede ser negativo (debe ser 0 o mayor).';
+  }
+  if (descripcion.length > _maxDescProducto) {
+    return 'La descripción no puede tener más de $_maxDescProducto caracteres.';
+  }
+  return null;
+}
+
 class _AddProductDialog extends StatefulWidget {
   final String usuarioRol;
   final Function(Map<String, dynamic>) onProductCreated;
@@ -1294,8 +1322,10 @@ class _AddProductDialogState extends State<_AddProductDialog> {
               // Campos del formulario
               TextField(
                 controller: _nombreCtrl,
+                maxLength: _maxNombreProducto,
                 decoration: const InputDecoration(
                   labelText: 'Nombre del producto',
+                  helperText: 'Mínimo 3 y máximo 60 caracteres',
                   prefixIcon: Icon(Icons.inventory_2_outlined),
                 ),
               ),
@@ -1330,8 +1360,10 @@ class _AddProductDialogState extends State<_AddProductDialog> {
               TextField(
                 controller: _descCtrl,
                 maxLines: 2,
+                maxLength: _maxDescProducto,
                 decoration: const InputDecoration(
                   labelText: 'Descripción (opcional)',
+                  helperText: 'Máximo 100 caracteres',
                   prefixIcon: Icon(Icons.notes_rounded),
                 ),
               ),
@@ -1348,24 +1380,19 @@ class _AddProductDialogState extends State<_AddProductDialog> {
           onPressed: () {
             final nombre = _nombreCtrl.text.trim();
             final precio = double.tryParse(_precioCtrl.text) ?? 0.0;
-            final stock = int.tryParse(_stockCtrl.text.trim()) ?? 0;
+            final stock = int.tryParse(_stockCtrl.text.trim());
             final cat = _catCtrl.text.trim();
+            final desc = _descCtrl.text.trim();
 
-            if (nombre.isEmpty) {
+            final error = _validarCamposProducto(
+              nombre: nombre,
+              precio: precio,
+              stock: stock,
+              descripcion: desc,
+            );
+            if (error != null) {
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Por favor ingresa un nombre de producto válido.')),
-              );
-              return;
-            }
-            if (precio <= 0) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('El costo/precio debe ser mayor a 0 MXN.')),
-              );
-              return;
-            }
-            if (stock < 0) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('El stock no puede ser negativo (debe ser 0 o más).')),
+                SnackBar(content: Text(error)),
               );
               return;
             }
@@ -1373,14 +1400,14 @@ class _AddProductDialogState extends State<_AddProductDialog> {
             final nuevoProd = <String, dynamic>{
               'nombre_product': nombre,
               'precio': precio,
-              'cantidad': stock,
+              'cantidad': stock!,
               'imagen': _selectedImage.isEmpty
                   ? 'https://fakestoreapi.com/img/81fPKd-2AYL._AC_SL1500_.jpg'
                   : _selectedImage,
               'categoria': cat.isEmpty ? 'General' : cat,
-              'descripcion': _descCtrl.text.trim().isEmpty
+              'descripcion': desc.isEmpty
                   ? 'Producto publicado por ${widget.usuarioRol}'
-                  : _descCtrl.text.trim(),
+                  : desc,
             };
 
             Navigator.pop(context);
@@ -1683,8 +1710,10 @@ class _EditProductDialogState extends State<_EditProductDialog> {
               const Divider(height: 24),
               TextField(
                 controller: _nombreCtrl,
+                maxLength: _maxNombreProducto,
                 decoration: const InputDecoration(
                   labelText: 'Nombre del producto *',
+                  helperText: 'Mínimo 3 y máximo 60 caracteres',
                   prefixIcon: Icon(Icons.inventory_2_outlined),
                 ),
               ),
@@ -1719,8 +1748,10 @@ class _EditProductDialogState extends State<_EditProductDialog> {
               TextField(
                 controller: _descCtrl,
                 maxLines: 2,
+                maxLength: _maxDescProducto,
                 decoration: const InputDecoration(
                   labelText: 'Descripción',
+                  helperText: 'Máximo 100 caracteres',
                   prefixIcon: Icon(Icons.notes_rounded),
                 ),
               ),
@@ -1739,22 +1770,17 @@ class _EditProductDialogState extends State<_EditProductDialog> {
             final precio = double.tryParse(_precioCtrl.text.trim()) ?? 0.0;
             final stockStr = _stockCtrl.text.trim();
             final stock = int.tryParse(stockStr);
+            final desc = _descCtrl.text.trim();
 
-            if (nombre.isEmpty) {
+            final error = _validarCamposProducto(
+              nombre: nombre,
+              precio: precio,
+              stock: stock,
+              descripcion: desc,
+            );
+            if (error != null) {
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('El nombre del producto no puede estar vacío.')),
-              );
-              return;
-            }
-            if (precio <= 0) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('El costo/precio debe ser mayor a 0 MXN.')),
-              );
-              return;
-            }
-            if (stock == null || stock < 0) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('El stock no puede ser negativo (debe ser 0 o mayor).')),
+                SnackBar(content: Text(error)),
               );
               return;
             }
@@ -1763,10 +1789,10 @@ class _EditProductDialogState extends State<_EditProductDialog> {
               'id': widget.product['id'],
               'nombre_product': nombre,
               'precio': precio,
-              'cantidad': stock,
+              'cantidad': stock!,
               'imagen': _selectedImage,
               'categoria': _catCtrl.text.trim().isEmpty ? 'General' : _catCtrl.text.trim(),
-              'descripcion': _descCtrl.text.trim(),
+              'descripcion': desc,
             };
 
             Navigator.pop(context);

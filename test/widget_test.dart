@@ -4,6 +4,7 @@ import 'package:flutter_app/controllers/saldo_proveedor_controller.dart';
 import 'package:flutter_app/models/gestopago_models.dart';
 import 'package:flutter_app/services/security_service.dart';
 import 'package:flutter_app/services/totp_helper.dart';
+import 'package:flutter_app/services/usuario_service.dart';
 import 'package:flutter_app/services/xml_parser_service.dart';
 
 void main() {
@@ -108,6 +109,26 @@ void main() {
       expect(nuevo, isNot(inicial));
       expect(await TotpHelper.obtenerSecreto(email), nuevo);
       expect(await TotpHelper.estaSincronizado(email), isFalse);
+    });
+  });
+
+  group('Validaciones de longitud de usuario', () {
+    test('nombre acepta hasta 108 caracteres y rechaza 109', () {
+      expect(UsuarioService.validarNombres('A' * 108), isNull);
+      expect(UsuarioService.validarNombres('A' * 109), isNotNull);
+    });
+
+    test('apellidos aceptan hasta 36 caracteres y rechazan 37', () {
+      expect(UsuarioService.validarApellidoPaterno('P' * 36), isNull);
+      expect(UsuarioService.validarApellidoPaterno('P' * 37), isNotNull);
+      expect(UsuarioService.validarApellidoMaterno(''), isNull);
+      expect(UsuarioService.validarApellidoMaterno('M' * 36), isNull);
+      expect(UsuarioService.validarApellidoMaterno('M' * 37), isNotNull);
+    });
+
+    test('correo acepta hasta 30 caracteres y rechaza 31+', () {
+      expect(UsuarioService.validarEmail('karladiazgonzalez488@gmail.com'), isNull);
+      expect(UsuarioService.validarEmail('karladiazgonzalez4881@gmail.com'), isNotNull);
     });
   });
 }

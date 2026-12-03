@@ -217,9 +217,10 @@ class _EditarUsuarioViewState extends State<EditarUsuarioView> {
               // Datos
               TextFormField(
                 controller: _nombresCtrl,
+                maxLength: UsuarioService.maxNombreUsuario,
                 textCapitalization: TextCapitalization.words,
                 decoration: _deco('Nombre(s)', Icons.person_outline_rounded),
-                validator: (v) => UsuarioService.validarParteNombre(v, 'El nombre'),
+                validator: UsuarioService.validarNombres,
               ),
               const SizedBox(height: 14),
               Row(
@@ -228,19 +229,20 @@ class _EditarUsuarioViewState extends State<EditarUsuarioView> {
                   Expanded(
                     child: TextFormField(
                       controller: _paternoCtrl,
+                      maxLength: UsuarioService.maxApellidoUsuario,
                       textCapitalization: TextCapitalization.words,
                       decoration: const InputDecoration(labelText: 'Apellido paterno'),
-                      validator: (v) => UsuarioService.validarParteNombre(v, 'El apellido paterno'),
+                      validator: UsuarioService.validarApellidoPaterno,
                     ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: TextFormField(
                       controller: _maternoCtrl,
+                      maxLength: UsuarioService.maxApellidoUsuario,
                       textCapitalization: TextCapitalization.words,
                       decoration: const InputDecoration(labelText: 'Apellido materno', helperText: 'Opcional'),
-                      validator: (v) =>
-                          UsuarioService.validarParteNombre(v, 'El apellido materno', obligatorio: false),
+                      validator: UsuarioService.validarApellidoMaterno,
                     ),
                   ),
                 ],
@@ -248,12 +250,11 @@ class _EditarUsuarioViewState extends State<EditarUsuarioView> {
               const SizedBox(height: 14),
               TextFormField(
                 controller: _emailCtrl,
+                maxLength: UsuarioService.maxEmailUsuario,
                 keyboardType: TextInputType.emailAddress,
                 decoration: _deco('Correo electrónico', Icons.alternate_email_rounded,
                     helper: 'Aquí llegarán sus códigos de verificación'),
-                validator: (v) => UsuarioService.regexEmail.hasMatch((v ?? '').trim())
-                    ? null
-                    : 'Correo no válido.',
+                validator: UsuarioService.validarEmail,
               ),
               const SizedBox(height: 14),
               TextFormField(

@@ -8,23 +8,53 @@ class UsuarioService {
   static final RegExp regexEmail = RegExp(r'^[\w\.\-+]+@([\w-]+\.)+[\w-]{2,}$');
   static final RegExp regexUsername = RegExp(r'^[a-zA-Z0-9._]{3,20}$');
 
+  static const int minParteNombre = 2;
+  static const int maxNombreUsuario = 108;
+  static const int maxApellidoUsuario = 36;
+  static const int maxEmailUsuario = 30;
+
   /// Letras (con acentos y ñ), espacios, apóstrofo, punto y guion.
   static final RegExp regexNombre = RegExp(r"^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ' .\-]+$");
 
   /// Valida una parte del nombre. Devuelve el error o `null`.
-  static String? validarParteNombre(String? valor, String campo, {bool obligatorio = true}) {
+  static String? validarParteNombre(
+    String? valor,
+    String campo, {
+    bool obligatorio = true,
+    int maxLongitud = maxNombreUsuario,
+  }) {
     final v = (valor ?? '').trim();
     if (v.isEmpty) return obligatorio ? '$campo es obligatorio.' : null;
-    if (v.length < 2) return '$campo debe tener al menos 2 letras.';
-    if (v.length > 50) return '$campo no puede tener más de 50 caracteres.';
+    if (v.length < minParteNombre) return '$campo debe tener al menos $minParteNombre letras.';
+    if (v.length > maxLongitud) return '$campo no puede tener más de $maxLongitud caracteres.';
     if (!regexNombre.hasMatch(v)) return '$campo solo puede contener letras.';
     return null;
   }
 
+  static String? validarNombres(String? valor) =>
+      validarParteNombre(valor, 'El nombre', maxLongitud: maxNombreUsuario);
+
+  static String? validarApellidoPaterno(String? valor) =>
+      validarParteNombre(valor, 'El apellido paterno', maxLongitud: maxApellidoUsuario);
+
+  static String? validarApellidoMaterno(String? valor) =>
+      validarParteNombre(valor, 'El apellido materno', obligatorio: false, maxLongitud: maxApellidoUsuario);
+
+  /// Valida el correo electrónico (obligatorio, máximo 30 caracteres y formato válido).
+  static String? validarEmail(String? valor) {
+    final v = (valor ?? '').trim();
+    if (v.isEmpty) return 'El correo electrónico es obligatorio.';
+    if (v.length > maxEmailUsuario) {
+      return 'El correo electrónico no puede tener más de $maxEmailUsuario caracteres.';
+    }
+    if (!regexEmail.hasMatch(v)) return 'El formato del correo electrónico no es válido.';
+    return null;
+  }
+
   static String? _validarNombreCompleto(String nombres, String paterno, String materno) =>
-      validarParteNombre(nombres, 'El nombre') ??
-      validarParteNombre(paterno, 'El apellido paterno') ??
-      validarParteNombre(materno, 'El apellido materno', obligatorio: false);
+      validarNombres(nombres) ??
+      validarApellidoPaterno(paterno) ??
+      validarApellidoMaterno(materno);
 
   // Consultar todos los usuarios
   Future<List<Usuario>> listarUsuarios() async {
@@ -52,8 +82,8 @@ class UsuarioService {
   }) async {
     final errorNombre = _validarNombreCompleto(nombres, apellidoPaterno, apellidoMaterno);
     if (errorNombre != null) return errorNombre;
-    if (email.trim().isEmpty) return 'El correo electrónico es obligatorio.';
-    if (!regexEmail.hasMatch(email.trim())) return 'El formato del correo electrónico no es válido.';
+    final errorEmail = validarEmail(email);
+    if (errorEmail != null) return errorEmail;
     if (!regexUsername.hasMatch(username.trim())) {
       return 'El usuario debe tener 3-20 caracteres (letras, números, punto o guion bajo).';
     }
@@ -102,7 +132,8 @@ class UsuarioService {
   }) async {
     final errorNombre = _validarNombreCompleto(nombres, apellidoPaterno, apellidoMaterno);
     if (errorNombre != null) throw Exception(errorNombre);
-    if (!regexEmail.hasMatch(email.trim())) throw Exception('El formato del correo no es válido.');
+    final errorEmail = validarEmail(email);
+    if (errorEmail != null) throw Exception(errorEmail);
     if (!regexUsername.hasMatch(username.trim())) {
       throw Exception('El usuario debe tener 3-20 caracteres (letras, números, punto o guion bajo).');
     }
