@@ -120,7 +120,7 @@ class GestoPagoProducto {
     if (s.contains('virgin')) return const Color(0xFFE10A0A);
     if (s.contains('pillofon')) return const Color(0xFFFF5722);
     if (s.contains('cfe')) return const Color(0xFF00855A);
-    if (s.contains('agua') || s.contains('sacmex') || s.contains('siapa')) {
+    if (s.contains('agua') || s.contains('sacmex') || s.contains('siapa') || s.contains('jmas')) {
       return const Color(0xFF0288D1);
     }
     if (s.contains('naturgy') || s.contains('gas')) return const Color(0xFFF57C00);
@@ -254,6 +254,12 @@ class ResultadoTransaccionGestoPago {
   final DateTime fecha;
   final String legendOficial;
   final bool modoRespaldo;
+
+  String get estadoTexto => aprobada ? 'Pagada' : 'Pendiente';
+
+  /// Leyenda por defecto del producto descargada de la API de red (para dudas o aclaraciones si el servicio no se generó correctamente).
+  String get leyendaProducto =>
+      producto.legend.trim().isNotEmpty ? producto.legend.trim() : legendOficial;
 
   const ResultadoTransaccionGestoPago({
     required this.aprobada,

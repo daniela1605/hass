@@ -140,7 +140,8 @@ class GestoPagoService {
     // 2. Si el token de 24h expiró o no hay red, verificar SQLite primero
     try {
       final enSqlite = await DatabaseHelper.instance.obtenerCatalogoGestoPago();
-      if (enSqlite.length >= 25) {
+      final tieneJmas = enSqlite.any((m) => (m['id_producto'] ?? '').toString() == '1503');
+      if (enSqlite.length >= 25 && tieneJmas) {
         final lista = enSqlite.map(GestoPagoProducto.fromMap).toList();
         _memoriaCache = lista;
         _ultimoModoRespaldo = true;
@@ -302,7 +303,7 @@ class GestoPagoService {
           folioRemoto = parsed['NUM_AUTORIZACION'];
           idTxRemoto = parsed['ID_TX'];
           pinRemoto = parsed['PIN'];
-          legendRemota = parsed['TEXTO'] ?? parsed['MENSAJE'];
+          legendRemota = parsed['LEGEND'];
           if (parsed['SALDO'] != null) {
             saldoRemoto = double.tryParse(parsed['SALDO']!.replaceAll(',', ''));
           }
@@ -349,7 +350,9 @@ class GestoPagoService {
       fecha: DateTime.now(),
       legendOficial: (legendRemota != null && legendRemota.isNotEmpty)
           ? legendRemota
-          : 'Operación realizada con éxito. Folio oficial $numAuth (ID TX: $idTx) autorizado por GESTO PAGO DE SERVICIOS, S.A.P.I. DE C.V.',
+          : (producto.legend.trim().isNotEmpty
+              ? producto.legend.trim()
+              : 'Para cualquier duda o aclaración si el servicio no se generó correctamente, conserve su folio oficial $numAuth (ID TX: $idTx) autorizado por GESTO PAGO DE SERVICIOS, S.A.P.I. DE C.V.'),
       modoRespaldo: desdeSandbox,
     );
   }
@@ -418,7 +421,8 @@ class GestoPagoService {
   <!-- 2. PAGO DE SERVICIOS: idCatTipoServicio in ['5', '15', '8', '9', '18', '19'] -->
   <P servicio="CFE" producto="CFE Comisión Federal de Electricidad" idServicio="10" idProducto="1001" idCatTipoServicio="5" tipoFront="2" hasDigitoVerificador="true" precio="0.00" showAyuda="true" tipoReferencia="a">Pago de recibo de energía eléctrica CFE aplicado en línea. El pago se refleja de inmediato en el sistema de Comisión Federal de Electricidad. Conserve su folio de autorización GestoPago.</P>
   <P servicio="SACMEX Agua" producto="Sistema de Aguas de la Ciudad (SACMEX)" idServicio="15" idProducto="1501" idCatTipoServicio="15" tipoFront="2" hasDigitoVerificador="true" precio="0.00" showAyuda="true" tipoReferencia="a">Pago de derechos de suministro de agua potable SACMEX. Aplicación en línea 24/7 a través de GESTO PAGO DE SERVICIOS, S.A.P.I. DE C.V.</P>
-  <P servicio="SIAPA Agua" producto="SIAPA Agua Zona Metropolitana" idServicio="15" idProducto="1502" idCatTipoServicio="15" tipoFront="2" hasDigitoVerificador="false" precio="0.00" showAyuda="true" tipoReferencia="a">Pago de servicio de agua potable y alcantarillado SIAPA. Válido como comprobante oficial de recaudación.</P>
+  <P servicio="SIAPA Agua" producto="SIAPA Agua Zona Metropolitana" idServicio="15" idProducto="1502" idCatTipoServicio="15" tipoFront="2" hasDigitoVerificador="false" precio="0.00" showAyuda="true" tipoReferencia="a">Pago de servicio de agua potable y alcantarillado SIAPA. Válido como comprobante oficial de recaudación. Para aclaraciones si el servicio no se refleja correctamente, comunícate a SIAPATEL 33 3668 2482 y conserva tu comprobante.</P>
+  <P servicio="JMAS Chihuahua" producto="JMAS Chihuahua Agua y Saneamiento" idServicio="15" idProducto="1503" idCatTipoServicio="15" tipoFront="2" hasDigitoVerificador="true" precio="0.00" showAyuda="true" tipoReferencia="a">Para cualquier duda o aclaracion con tu pago comunicate al 073 desde la ciudad de Chihuahua o al 6144 397474 desde cualquier otra ciudad, o por correo electronico a contacto@jmaschihuahua.gob.mx. Conserva tu comprobante de pago.</P>
   <P servicio="Naturgy Gas" producto="Naturgy Gas Natural Residencial" idServicio="8" idProducto="801" idCatTipoServicio="8" tipoFront="2" hasDigitoVerificador="true" precio="0.00" showAyuda="true" tipoReferencia="a">Pago de factura Naturgy Gas Natural. Acreditación inmediata en cuenta del cliente. Procesado por GESTO PAGO DE SERVICIOS, S.A.P.I. DE C.V.</P>
   <P servicio="Gas LP Express" producto="Servicio de Gas LP Medidor" idServicio="8" idProducto="802" idCatTipoServicio="8" tipoFront="2" hasDigitoVerificador="false" precio="0.00" showAyuda="true" tipoReferencia="a">Pago de suministro de Gas LP. Conserve su folio de autorización para aclaraciones en sucursal.</P>
   <P servicio="Telmex" producto="Recibo Telmex Infinitum" idServicio="9" idProducto="901" idCatTipoServicio="9" tipoFront="2" hasDigitoVerificador="true" precio="0.00" showAyuda="true" tipoReferencia="a">Pago de recibo Teléfonos de México S.A.B. de C.V. Se aplica en línea utilizando su número telefónico a 10 dígitos o referencia de contrato.</P>

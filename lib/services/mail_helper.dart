@@ -230,6 +230,7 @@ class MailHelper {
     DateTime transactionDate, [
     Map<String, dynamic>? payerDetails,
     String? metodoPago,
+    String? legendProducto,
   ]) async {
     final payerEmail = payerDetails?['email_address'] ?? destino;
     final countryCode = payerDetails?['address']?['country_code'] ?? 'MX';
@@ -281,6 +282,13 @@ class MailHelper {
           <div style="text-align: right; margin-top: 20px; padding: 15px; background: #FFF2F5; border-radius: 12px;">
             <h2 style="color: #EC407A; margin: 0;">Total: \$${total.toStringAsFixed(2)} MXN</h2>
           </div>
+
+          ${(legendProducto != null && legendProducto.trim().isNotEmpty) ? '''
+          <div style="background: #F8F9FA; border-radius: 12px; padding: 14px; margin-top: 16px; border: 1px solid #E0E0E0;">
+            <p style="margin: 0 0 6px 0; font-size: 12px; font-weight: bold; color: #555;">Leyenda del producto (aclaraciones si el servicio no se generó correctamente):</p>
+            <p style="margin: 0; font-size: 12px; color: #333; line-height: 1.45;">$legendProducto</p>
+          </div>
+          ''' : ''}
 
           <p style="text-align: center; font-size: 12px; color: #777; margin-top: 20px;">
             Si tienes dudas o aclaraciones sobre tu pedido, responde a este correo.

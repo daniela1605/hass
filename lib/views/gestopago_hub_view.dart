@@ -1493,7 +1493,7 @@ class _FormularioOperacionGestoPagoSheetState
           'folio': resultadoTx.folioAutorizacion,
           'id_tx': resultadoTx.idTx,
           'pin': resultadoTx.pinDigital,
-          'legend': resultadoTx.legendOficial,
+          'legend': resultadoTx.leyendaProducto,
         }
       ];
 
@@ -1696,6 +1696,48 @@ class _FormularioOperacionGestoPagoSheetState
                           child: Text(
                             'Token de Apple Pay / Google Wallet listo para autenticar y liquidar operación.',
                             style: TextStyle(fontSize: 12, color: Color(0xFF4A148C)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+
+                if (widget.producto.legend.trim().isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8F9FA),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.grey.shade300),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Row(
+                          children: [
+                            Icon(Icons.info_outline_rounded, size: 14, color: AppTheme.textMuted),
+                            SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                'Leyenda del producto (aclaraciones por defecto vía API):',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppTheme.textMuted,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          widget.producto.legend,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: AppTheme.textDark,
+                            height: 1.35,
                           ),
                         ),
                       ],

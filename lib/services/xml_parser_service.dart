@@ -48,17 +48,20 @@ class XmlParserService {
       final tipoReferencia =
           attrs['tipoReferencia'] ?? attrs['tiporeferencia'] ?? 'a';
 
-      // El texto interno del nodo <P> o tag hijo <LEGEND> actúa como legend oficial
+      // El texto interno del nodo <P>, tag hijo <LEGEND>/<LEYENDA> o atributo legend actúa como leyenda por defecto del producto
       var legend = _limpiarCdata(innerRaw).trim();
-      final tagLegend = extraerValorTag(innerRaw, 'LEGEND');
+      final tagLegend = extraerValorTag(innerRaw, 'LEGEND') ??
+          extraerValorTag(innerRaw, 'LEYENDA');
       if (tagLegend != null && tagLegend.isNotEmpty) {
         legend = tagLegend;
+      } else if (legend.isEmpty) {
+        legend = (attrs['legend'] ?? attrs['leyenda'] ?? attrs['mensaje'] ?? '').trim();
       }
       legend = _decodificarXml(legend.replaceAll(RegExp(r'<[^>]+>'), '').trim());
 
       if (legend.isEmpty) {
         legend =
-            'Operación procesada por GESTO PAGO DE SERVICIOS, S.A.P.I. DE C.V. Conserve su comprobante para cualquier aclaración.';
+            'Para cualquier duda o aclaración si el servicio no se generó o reflejó correctamente, conserve este comprobante oficial y comuníquese a soporte con su folio (GESTO PAGO DE SERVICIOS, S.A.P.I. DE C.V.).';
       }
 
       productos.add(
@@ -160,7 +163,7 @@ class XmlParserService {
     final comisionF = extraerValorTag(xml, 'COMISION_F');
     final fecha = extraerValorTag(xml, 'FECHA');
     final monto = extraerValorTag(xml, 'MONTO');
-    final legend = extraerValorTag(xml, 'LEGEND');
+    final legend = extraerValorTag(xml, 'LEGEND') ?? extraerValorTag(xml, 'LEYENDA');
 
     // Tags dentro de <MENSAJE>
     final codigo = extraerValorTag(xml, 'CODIGO');

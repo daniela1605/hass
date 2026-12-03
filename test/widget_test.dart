@@ -44,6 +44,22 @@ void main() {
       expect(items[2].legend, 'Leyenda Netflix');
     });
 
+    test('extrae leyenda del producto desde <P>, <LEGEND> y atributo legend', () {
+      const xmlMixto = '''
+      <PRODUCTOS>
+        <P servicio="JMAS Chihuahua" producto="JMAS Agua" idServicio="15" idProducto="1503" idCatTipoServicio="15">Comunicate al 073 para aclaraciones.</P>
+        <P servicio="CFE" producto="CFE Luz" idServicio="10" idProducto="1001" idCatTipoServicio="5"><LEGEND>Aclaraciones CFE al 071.</LEGEND></P>
+        <P servicio="Telmex" producto="Telmex" idServicio="9" idProducto="901" idCatTipoServicio="9" legend="Dudas al 800 123 2222." />
+      </PRODUCTOS>
+      ''';
+
+      final items = XmlParserService.instance.parseProductListXml(xmlMixto);
+      expect(items.length, 3);
+      expect(items[0].legend, 'Comunicate al 073 para aclaraciones.');
+      expect(items[1].legend, 'Aclaraciones CFE al 071.');
+      expect(items[2].legend, 'Dudas al 800 123 2222.');
+    });
+
     test('SaldoProveedorController inicia en \$2,500.00, abona, descuenta + comisión y simula \$0.00', () async {
       SharedPreferences.setMockInitialValues({});
       final ctrl = SaldoProveedorController.instance;

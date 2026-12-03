@@ -95,6 +95,7 @@ class _CarritoViewState extends State<CarritoView> {
           fechaCompra,
           null,
           pago.resumen,
+          pago.ticketGestoPago?.leyendaProducto,
         );
       } catch (e) {
         debugPrint('Error enviando nota de remisión: $e');

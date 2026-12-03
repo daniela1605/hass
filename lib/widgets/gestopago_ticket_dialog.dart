@@ -59,6 +59,7 @@ class _GestoPagoTicketDialogState extends State<GestoPagoTicketDialog> {
       widget.resultado.fecha,
       null,
       widget.resultado.detalleMetodoPago,
+      widget.resultado.leyendaProducto,
     );
 
     if (mounted) {
@@ -88,7 +89,7 @@ class _GestoPagoTicketDialogState extends State<GestoPagoTicketDialog> {
                     'Monto: \$${widget.resultado.monto.toStringAsFixed(2)} MXN\n'
                     'Método: ${widget.resultado.detalleMetodoPago}\n'
                     'Fecha: ${widget.resultado.fecha}\n\n'
-                    '${widget.resultado.legendOficial}');
+                    'Leyenda del producto:\n${widget.resultado.leyendaProducto}');
                 final url = Uri.parse(
                     'https://mail.google.com/mail/?view=cm&fs=1&to=$destino&su=$asunto&body=$cuerpo');
                 if (await canLaunchUrl(url)) {
@@ -157,11 +158,13 @@ class _GestoPagoTicketDialogState extends State<GestoPagoTicketDialog> {
 
       final buffer = StringBuffer()
         ..writeln('🧾 Comprobante Oficial GestoPago')
+        ..writeln('✅ Estado: ${widget.resultado.estadoTexto}')
         ..writeln('🔐 Folio Autorización: ${widget.resultado.folioAutorizacion}')
         ..writeln('🆔 ID Tx: ${widget.resultado.idTx}')
         ..writeln('💵 Monto: \$${widget.resultado.monto.toStringAsFixed(2)} MXN')
         ..writeln('💳 Método: ${widget.resultado.detalleMetodoPago}')
-        ..writeln('📅 Fecha: $fechaStr');
+        ..writeln('📅 Fecha: $fechaStr')
+        ..writeln('📋 Leyenda del producto: ${widget.resultado.leyendaProducto}');
 
       await SharePlus.instance.share(
         ShareParams(
@@ -198,7 +201,7 @@ class _GestoPagoTicketDialogState extends State<GestoPagoTicketDialog> {
       ..writeln('🧾 COMPROBANTE OFICIAL GESTOPAGO')
       ..writeln('GESTO PAGO DE SERVICIOS, S.A.P.I. DE C.V.')
       ..writeln('━━━━━━━━━━━━━━━━━━━━━━')
-      ..writeln('✅ ESTADO: TRANSACCIÓN APROBADA')
+      ..writeln('✅ ESTADO: ${widget.resultado.estadoTexto.toUpperCase()}')
       ..writeln('🔐 FOLIO AUTORIZACIÓN: ${widget.resultado.folioAutorizacion}')
       ..writeln('🆔 ID TRANSACCIÓN: ${widget.resultado.idTx}')
       ..writeln('📦 SERVICIO: ${widget.resultado.producto.servicio}')
@@ -208,7 +211,8 @@ class _GestoPagoTicketDialogState extends State<GestoPagoTicketDialog> {
       ..writeln('💳 MÉTODO DE PAGO: ${widget.resultado.detalleMetodoPago}')
       ..writeln('📅 FECHA Y HORA: $fechaStr')
       ..writeln('━━━━━━━━━━━━━━━━━━━━━━')
-      ..writeln(widget.resultado.legendOficial);
+      ..writeln('Leyenda del producto:')
+      ..writeln(widget.resultado.leyendaProducto);
 
     SharePlus.instance.share(
       ShareParams(
@@ -541,6 +545,12 @@ class _GestoPagoTicketDialogState extends State<GestoPagoTicketDialog> {
 
                             // ── Detalles desglosados de la operación ─────────
                             _filaRecibo(
+                              'Estado:',
+                              resultado.estadoTexto,
+                              colorValor: const Color(0xFF2E7D32),
+                              negrita: true,
+                            ),
+                            _filaRecibo(
                               'Servicio:',
                               resultado.producto.servicio,
                               negrita: true,
@@ -578,7 +588,7 @@ class _GestoPagoTicketDialogState extends State<GestoPagoTicketDialog> {
 
                             const SizedBox(height: 10),
 
-                            // ── Leyenda Oficial del XML (`legend`) ───────────
+                            // ── Leyenda del producto (API .red / `<P>` XML) ──
                             Container(
                               padding: const EdgeInsets.all(10),
                               decoration: BoxDecoration(
@@ -599,7 +609,7 @@ class _GestoPagoTicketDialogState extends State<GestoPagoTicketDialog> {
                                       SizedBox(width: 5),
                                       Expanded(
                                         child: Text(
-                                          'Leyenda Oficial Proveedor (<legend> XML):',
+                                          'Leyenda del producto (<legend> API GestoPago):',
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
@@ -613,15 +623,52 @@ class _GestoPagoTicketDialogState extends State<GestoPagoTicketDialog> {
                                   ),
                                   const SizedBox(height: 3),
                                   Text(
-                                    resultado.legendOficial,
+                                    resultado.leyendaProducto,
                                     style: const TextStyle(
                                       fontSize: 10.5,
                                       color: AppTheme.textDark,
                                       height: 1.3,
                                     ),
                                   ),
+                                  if (resultado.legendOficial.trim().isNotEmpty &&
+                                      resultado.legendOficial.trim() !=
+                                          resultado.leyendaProducto.trim()) ...[
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      resultado.legendOficial,
+                                      style: const TextStyle(
+                                        fontSize: 10,
+                                        color: AppTheme.textMuted,
+                                        height: 1.25,
+                                      ),
+                                    ),
+                                  ],
                                 ],
                               ),
+                            ),
+
+                            const SizedBox(height: 8),
+
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(
+                                  Icons.info_outline_rounded,
+                                  size: 14,
+                                  color: Colors.grey.shade600,
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    'También te enviamos tu ticket a tu correo electrónico. Puede tardar unos minutos en llegar; si no lo ves, revisa tu carpeta de spam.',
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      color: Colors.grey.shade600,
+                                      height: 1.3,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
 
                             const SizedBox(height: 10),
